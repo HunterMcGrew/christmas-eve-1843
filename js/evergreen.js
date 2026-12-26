@@ -1,65 +1,462 @@
 // Fir boughs, bare twigs and market goods, cut from Poly Haven scans (CC0). The pictures come from town-assets/tools/fir.html.
 import * as THREE from 'three';
 import { Batch, U, lit, mix, smooth, rng, shift, tier, windAt, paint } from './geo.js';
-import { attribute, cameraPosition, dot, float, max, normalize, pow, normalViewGeometry, normalWorldGeometry, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
+import {
+  attribute,
+  cameraPosition,
+  dot,
+  float,
+  max,
+  normalize,
+  pow,
+  normalViewGeometry,
+  normalWorldGeometry,
+  positionLocal,
+  positionWorld,
+  select,
+  sin,
+  smoothstep,
+  step,
+  texture,
+  uv,
+  vec2,
+  vec3,
+} from 'three/tsl';
 
 /** Where each picture sits in the atlas: u0, v0 (stem end), u1, v1 (tip). */
-const TILE = { bough: [0, 0, .4375, 1], slim: [.4375, .375, .75, 1], sprig: [.4375, 0, .6875, .375], twigs: [.6875, 0, 1, .375], tall: [.75, .375, 1, 1] };
+const TILE = {
+  bough: [0, 0, 0.4375, 1],
+  slim: [0.4375, 0.375, 0.75, 1],
+  sprig: [0.4375, 0, 0.6875, 0.375],
+  twigs: [0.6875, 0, 1, 0.375],
+  tall: [0.75, 0.375, 1, 1],
+};
 let colour, mask, shapes, props;
+/** Loads the needle atlas and the scanned props. low picks the small textures. */
 export async function loadEvergreen(low) {
-  const s = low ? '-s' : '', get = (f, srgb) => new THREE.TextureLoader().loadAsync(`tex/${f}${s}.webp`).then(t => { t.anisotropy = low ? 2 : 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; });
-  [colour, mask, props, shapes] = await Promise.all([get('fir-c', true), get('fir-m'), get('props', true), fetch('tex/props.json').then(r => { if (!r.ok) throw Error('tex/props.json: ' + r.status); return r.json(); })]);
+  const suffix = low ? '-s' : '',
+    get = (file, srgb) =>
+      new THREE.TextureLoader().loadAsync(`tex/${file}${suffix}.webp`).then((map) => {
+        map.anisotropy = low ? 2 : 8;
+        if (srgb) map.colorSpace = THREE.SRGBColorSpace;
+        return map;
+      });
+  [colour, mask, props, shapes] = await Promise.all([
+    get('fir-c', true),
+    get('fir-m'),
+    get('props', true),
+    fetch('tex/props.json').then((response) => {
+      if (!response.ok) throw Error('tex/props.json: ' + response.status);
+      return response.json();
+    }),
+  ]);
 }
 /** Needles, with snow lying on whatever faces up. Whole numbers added to u mark the layers that give the snow its thickness. */
 export function firMaterial(tree) {
-  const layer = uv().x.floor(), at = vec2(uv().x.fract(), uv().y), C = texture(colour, at).rgb, M = texture(mask, at), up = normalWorldGeometry.y, far = cameraPosition.sub(positionWorld).length();
-  const snow = smoothstep(0, .13, M.g.add(up.sub(.75).mul(.5)).add(U.cover.sub(.5).mul(.16)).sub(layer.mul(.075)).sub(.53)).mul(smoothstep(.1, .4, up)).toVar(), needles = M.r.mul(far.mul(.045).add(1)), warm = tree ? attribute('extra', 'vec2') : null;
-  const m = lit({ vertexColors: true, roughness: .72, alphaTest: .42 }, { base: C.mul(vec3(.74, 1.12, 1.08)).mul(paint), alpha: select(layer.greaterThan(.5), snow, max(needles, snow.mul(step(.5, up)))), normal: normalViewGeometry, snow: () => snow,
-    self: tree && (({ base }) => mix3(base, vec3(.34, .36, .42), snow).mul(vec3(1, .5, .17)).mul(warm.x).mul(sin(U.time.mul(7).add(positionWorld.x.mul(3)).add(positionWorld.y.mul(5))).mul(.08).add(1)).mul(1.5)) });
-  m.side = THREE.DoubleSide; // set here, not above, so the soft outward normals are not flipped on the back of a bough
-  if (tree) { const w = windAt(positionWorld), k = warm.y; m.positionNode = shift(vec3(w.x, sin(U.time.mul(1.6).add(positionLocal.x.mul(2)).add(positionLocal.z)).mul(w.length()).mul(.35), w.y).mul(k.mul(k)).mul(.012)); }
-  return m;
+  const layer = uv().x.floor(),
+    atlasUv = vec2(uv().x.fract(), uv().y),
+    needleColour = texture(colour, atlasUv).rgb,
+    maskSample = texture(mask, atlasUv),
+    up = normalWorldGeometry.y,
+    distance = cameraPosition.sub(positionWorld).length();
+  const snow = smoothstep(
+      0,
+      0.13,
+      maskSample.g
+        .add(up.sub(0.75).mul(0.5))
+        .add(U.cover.sub(0.5).mul(0.16))
+        .sub(layer.mul(0.075))
+        .sub(0.53),
+    )
+      .mul(smoothstep(0.1, 0.4, up))
+      .toVar(),
+    needles = maskSample.r.mul(distance.mul(0.045).add(1)),
+    extra = tree ? attribute('extra', 'vec2') : null;
+  const material = lit(
+    { vertexColors: true, roughness: 0.72, alphaTest: 0.42 },
+    {
+      base: needleColour.mul(vec3(0.74, 1.12, 1.08)).mul(paint),
+      alpha: select(layer.greaterThan(0.5), snow, max(needles, snow.mul(step(0.5, up)))),
+      normal: normalViewGeometry,
+      snow: () => snow,
+      self:
+        tree &&
+        (({ base }) =>
+          mix3(base, vec3(0.34, 0.36, 0.42), snow)
+            .mul(vec3(1, 0.5, 0.17))
+            .mul(extra.x)
+            .mul(
+              sin(U.time.mul(7).add(positionWorld.x.mul(3)).add(positionWorld.y.mul(5)))
+                .mul(0.08)
+                .add(1),
+            )
+            .mul(1.5)),
+    },
+  );
+  material.side = THREE.DoubleSide; // set here, not above, so the soft outward normals are not flipped on the back of a bough
+  if (tree) {
+    const wind = windAt(positionWorld),
+      bendAmount = extra.y;
+    material.positionNode = shift(
+      vec3(
+        wind.x,
+        sin(U.time.mul(1.6).add(positionLocal.x.mul(2)).add(positionLocal.z))
+          .mul(wind.length())
+          .mul(0.35),
+        wind.y,
+      )
+        .mul(bendAmount.mul(bendAmount))
+        .mul(0.012),
+    );
+  }
+  return material;
 }
+// Linear blend between two shader values
 const mix3 = (a, b, t) => a.add(b.sub(a).mul(t));
 /** Blown glass and gilt: dark in the body, bright where it catches the sky, the lamps or the hundred flames around it. */
 export function shinyMaterial(varnish) {
-  return lit({ vertexColors: true, roughness: .12, metalness: .85 }, { self: ({ base }) => { const I = normalize(positionWorld.sub(cameraPosition)), N = normalWorldGeometry, R = I.sub(N.mul(dot(I, N).mul(2))).toVar(), rim = pow(float(1).sub(dot(I, N).abs()), 3), k = base.min(1), f = R.mul(vec3(4, 5, 4)).add(sin(R.yzx.mul(3).add(positionWorld.mul(2.3)))), flames = smoothstep(.9, 1, sin(f.x).mul(sin(f.y)).mul(sin(f.z)).abs());
-    return max(base.sub(1), 0).add(varnish.mul(k.mul(.7).add(.3))).add(k.mul(vec3(.30, .2, .12)).mul(N.y.mul(.35).add(.5))).add(vec3(1.1, .6, .24).mul(flames).mul(k.mul(.75).add(.12))).add(vec3(.16, .17, .3).mul(rim)); } });
+  return lit(
+    { vertexColors: true, roughness: 0.12, metalness: 0.85 },
+    {
+      self: ({ base }) => {
+        const view = normalize(positionWorld.sub(cameraPosition)),
+          normal = normalWorldGeometry,
+          reflected = view.sub(normal.mul(dot(view, normal).mul(2))).toVar(),
+          rim = pow(float(1).sub(dot(view, normal).abs()), 3),
+          capped = base.min(1),
+          swirl = reflected
+            .mul(vec3(4, 5, 4))
+            .add(sin(reflected.yzx.mul(3).add(positionWorld.mul(2.3)))),
+          flames = smoothstep(0.9, 1, sin(swirl.x).mul(sin(swirl.y)).mul(sin(swirl.z)).abs());
+        return max(base.sub(1), 0)
+          .add(varnish.mul(capped.mul(0.7).add(0.3)))
+          .add(capped.mul(vec3(0.3, 0.2, 0.12)).mul(normal.y.mul(0.35).add(0.5)))
+          .add(vec3(1.1, 0.6, 0.24).mul(flames).mul(capped.mul(0.75).add(0.12)))
+          .add(vec3(0.16, 0.17, 0.3).mul(rim));
+      },
+    },
+  );
 }
-export const propMaterial = () => lit({ vertexColors: true, roughness: .6 }, { base: texture(props, uv()).rgb.mul(paint) });
+// The material for the scanned props
+export const propMaterial = () =>
+  lit({ vertexColors: true, roughness: 0.6 }, { base: texture(props, uv()).rgb.mul(paint) });
 /** Adds a scanned prop. Its size is real, so s is usually 1. s may be [x, y, z]. */
-export function prop(b, name, x, y, z, ry = 0, s = 1, col = [1, 1, 1], tilt = 0) {
-  const g = shapes[name], k = b.p.length / 3, [sx, sy, sz] = Array.isArray(s) ? s : [s, s, s];
-  b.at(x, y, z, () => { for (let i = 0; i < g.p.length; i += 3) b.v(g.p[i] / 1000 * sx, g.p[i + 1] / 1000 * sy, g.p[i + 2] / 1000 * sz, g.n[i] / sx, g.n[i + 1] / sy, g.n[i + 2] / sz, g.t[i / 3 * 2], g.t[i / 3 * 2 + 1], col); }, ry, tilt); for (const i of g.i) b.i.push(k + i);
+export function prop(batch, name, x, y, z, ry = 0, s = 1, tint = [1, 1, 1], tilt = 0) {
+  const shape = shapes[name],
+    first = batch.p.length / 3,
+    [sx, sy, sz] = Array.isArray(s) ? s : [s, s, s];
+  batch.at(
+    x,
+    y,
+    z,
+    () => {
+      for (let i = 0; i < shape.p.length; i += 3)
+        batch.v(
+          (shape.p[i] / 1000) * sx,
+          (shape.p[i + 1] / 1000) * sy,
+          (shape.p[i + 2] / 1000) * sz,
+          shape.n[i] / sx,
+          shape.n[i + 1] / sy,
+          shape.n[i + 2] / sz,
+          shape.t[(i / 3) * 2],
+          shape.t[(i / 3) * 2 + 1],
+          tint,
+        );
+    },
+    ry,
+    tilt,
+  );
+  for (const i of shape.i) batch.i.push(first + i);
 }
 /** One flat card from a to b. side is half its width, as a vector; n is the way it faces for lighting. */
-export function sprig(b, tile, a, c, side, n, col = [1, 1, 1]) {
-  const [u0, v0, u1, v1] = TILE[tile], k = b.v(a[0] - side[0], a[1] - side[1], a[2] - side[2], ...n, u0, v0, col); b.v(a[0] + side[0], a[1] + side[1], a[2] + side[2], ...n, u1, v0, col); b.v(c[0] + side[0], c[1] + side[1], c[2] + side[2], ...n, u1, v1, col); b.v(c[0] - side[0], c[1] - side[1], c[2] - side[2], ...n, u0, v1, col); b.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+export function sprig(batch, tile, a, c, side, n, tint = [1, 1, 1]) {
+  const [u0, v0, u1, v1] = TILE[tile],
+    first = batch.v(a[0] - side[0], a[1] - side[1], a[2] - side[2], ...n, u0, v0, tint);
+  batch.v(a[0] + side[0], a[1] + side[1], a[2] + side[2], ...n, u1, v0, tint);
+  batch.v(c[0] + side[0], c[1] + side[1], c[2] + side[2], ...n, u1, v1, tint);
+  batch.v(c[0] - side[0], c[1] - side[1], c[2] - side[2], ...n, u0, v1, tint);
+  batch.i.push(first, first + 1, first + 2, first, first + 2, first + 3);
 }
 
 /** The tree in the square: spruce boughs in whorls, wax candles, blown glass, gilt beads and a star. Returns the meshes, standing at the origin, and where the flames are. */
-export function christmasTree(h, shiny) {
-  const r = rng(1848), low = tier.low, b = new Batch(), S = new Batch(), N = low ? 4 : 6, shells = low ? 1 : 3, rad = t => (1 - t) ** .9 * h * .325 + .12, tips = [], flames = [], bend = [], Y0 = 1.7, TOP = h - .55;
-  const bough = (y, a, L, pitch, droop, roll, tile, snowy) => {
-    const ca = Math.cos(a), sa = Math.sin(a), [u0, v0, u1, v1] = TILE[tile], W = L * (tile === 'bough' ? .60 : .66), curve = s => [L * s * Math.cos(pitch * .6), y + L * (Math.sin(pitch) * s - droop * s * s + .17 * s * s * s)];
-    const at = (s, x, lift) => { const [q, Y] = curve(s), sag = x * x * W * .2 * (1 - s * .4); return [sa * q + ca * x * W / 2, Y - sag + x * roll * W / 2 + lift, ca * q - sa * x * W / 2]; }, put = (s, x, lift, n, u, v, c) => { b.v(...at(s, x, lift), ...n, u, v, [c, c, c]); bend.push(s * Math.min(1, L / 2)); };
-    const sheet = (lift, layer) => { const k = b.p.length / 3; for (let j = 0; j <= N; j++) for (const x of [-1, 0, 1]) { const s = j / N, n = [sa * .5 * s + ca * x * .42, .85, ca * .5 * s - sa * x * .42]; put(s, x, lift * Math.sin(Math.PI * Math.min(1, s * 1.15 + .02)) , n, mix(u0, u1, x / 2 + .5) + layer, mix(v0, v1, s), layer ? 1 : .3 + .7 * smooth(.1, .75, s)); } for (let j = 0; j < N; j++) for (let i = 0; i < 2; i++) { const q = k + j * 3 + i; b.i.push(q, q + 1, q + 4, q, q + 4, q + 3); } };
-    sheet(0, 0); if (snowy) for (let l = 1; l <= shells; l++) sheet(.028 * l * (low ? 2 : 1), l);
-    for (const s of low ? [.45, .8] : [.3, .48, .64, .79, .92]) for (const e of [-1, 1]) { // sprigs hang below, facing out, so there is no gap to see through
-      const x = e * (.18 + r() * .42), l = Math.min(.42, .14 + L * .14) * (.8 + r() * .5) * (low ? 1.5 : 1), p = at(s, x, .02), lean = e * (.1 + r() * .35), w = l * .36, c = (.34 + .5 * s) * (.8 + r() * .3); sprig(b, r() < .5 ? 'sprig' : 'slim', p, [p[0] + sa * l * .3 + ca * lean * l, p[1] - l, p[2] + ca * l * .3 - sa * lean * l], [ca * w, lean * w, -sa * w], [sa * .9, .1, ca * .9], [c, c, c]); bend.push(s * .6, s * .6, s, s);
-    }
-    return s => at(s, 0, 0);
+export function christmasTree(height, shiny) {
+  const random = rng(1848),
+    low = tier.low,
+    // Batch arrays used below: p holds positions, i triangle indices
+    foliage = new Batch(),
+    decorations = new Batch(),
+    segments = low ? 4 : 6,
+    shells = low ? 1 : 3,
+    radiusAt = (t) => (1 - t) ** 0.9 * height * 0.325 + 0.12,
+    tips = [],
+    flames = [],
+    bends = [],
+    BOTTOM_Y = 1.7,
+    TOP_Y = height - 0.55;
+  // One bough: a curved card plus hanging sprigs. Returns a function giving points along its middle.
+  const bough = (y, angle, reach, pitch, droop, roll, tile, snowy) => {
+    const cosAngle = Math.cos(angle),
+      sinAngle = Math.sin(angle),
+      [u0, v0, u1, v1] = TILE[tile],
+      width = reach * (tile === 'bough' ? 0.6 : 0.66),
+      curve = (along) => [
+        reach * along * Math.cos(pitch * 0.6),
+        y +
+          reach * (Math.sin(pitch) * along - droop * along * along + 0.17 * along * along * along),
+      ];
+    const at = (along, x, lift) => {
+        const [outward, curveY] = curve(along),
+          sag = x * x * width * 0.2 * (1 - along * 0.4);
+        return [
+          sinAngle * outward + (cosAngle * x * width) / 2,
+          curveY - sag + (x * roll * width) / 2 + lift,
+          cosAngle * outward - (sinAngle * x * width) / 2,
+        ];
+      },
+      put = (along, x, lift, normal, u, v, shade) => {
+        foliage.v(...at(along, x, lift), ...normal, u, v, [shade, shade, shade]);
+        bends.push(along * Math.min(1, reach / 2));
+      };
+    const sheet = (lift, layer) => {
+      const first = foliage.p.length / 3;
+      for (let j = 0; j <= segments; j++)
+        for (const x of [-1, 0, 1]) {
+          const along = j / segments,
+            normal = [
+              sinAngle * 0.5 * along + cosAngle * x * 0.42,
+              0.85,
+              cosAngle * 0.5 * along - sinAngle * x * 0.42,
+            ];
+          put(
+            along,
+            x,
+            lift * Math.sin(Math.PI * Math.min(1, along * 1.15 + 0.02)),
+            normal,
+            mix(u0, u1, x / 2 + 0.5) + layer,
+            mix(v0, v1, along),
+            layer ? 1 : 0.3 + 0.7 * smooth(0.1, 0.75, along),
+          );
+        }
+      for (let j = 0; j < segments; j++)
+        for (let i = 0; i < 2; i++) {
+          const corner = first + j * 3 + i;
+          foliage.i.push(corner, corner + 1, corner + 4, corner, corner + 4, corner + 3);
+        }
+    };
+    sheet(0, 0);
+    if (snowy)
+      for (let shell = 1; shell <= shells; shell++) sheet(0.028 * shell * (low ? 2 : 1), shell);
+    for (const along of low ? [0.45, 0.8] : [0.3, 0.48, 0.64, 0.79, 0.92])
+      for (const side of [-1, 1]) {
+        // sprigs hang below, facing out, so there is no gap to see through
+        const x = side * (0.18 + random() * 0.42),
+          sprigLength =
+            Math.min(0.42, 0.14 + reach * 0.14) * (0.8 + random() * 0.5) * (low ? 1.5 : 1),
+          root = at(along, x, 0.02),
+          lean = side * (0.1 + random() * 0.35),
+          halfWidth = sprigLength * 0.36,
+          shade = (0.34 + 0.5 * along) * (0.8 + random() * 0.3);
+        sprig(
+          foliage,
+          random() < 0.5 ? 'sprig' : 'slim',
+          root,
+          [
+            root[0] + sinAngle * sprigLength * 0.3 + cosAngle * lean * sprigLength,
+            root[1] - sprigLength,
+            root[2] + cosAngle * sprigLength * 0.3 - sinAngle * lean * sprigLength,
+          ],
+          [cosAngle * halfWidth, lean * halfWidth, -sinAngle * halfWidth],
+          [sinAngle * 0.9, 0.1, cosAngle * 0.9],
+          [shade, shade, shade],
+        );
+        bends.push(along * 0.6, along * 0.6, along, along);
+      }
+    return (along) => at(along, 0, 0);
   };
-  const rows = low ? 19 : 27; for (let i = 0; i < rows; i++) { const t = (i / (rows - 1)) ** 1.04 * .965, R = rad(t), n = Math.max(5, Math.round(R * 6.283 / (low ? 1.05 : .82))), off = i * 2.4; for (let k = 0; k < n; k++) { const L = R * (i % 2 ? .9 : 1) * (.8 + r() * .32), a = off + (k + (r() - .5) * .55) / n * 6.283, y = Y0 + t * (TOP - Y0) + (r() - .5) * .2; const f = bough(y, a, L, mix(.02, .75, t ** 1.4) + (r() - .5) * .16, mix(.24, .1, t), (r() - .5) * .5, r() < .6 ? 'bough' : 'slim', r() < .78); tips.push({ f, a, t, L, y }); } }
-  for (let k = 0; k < 3; k++) { const a = k * 1.047; sprig(b, 'slim', [0, h - 1.5, 0], [0, h + .02, 0], [Math.cos(a) * .3, 0, Math.sin(a) * .3], [Math.sin(a) * .5, .5, Math.cos(a) * .5]); bend.push(0, 0, .1, .1); }
+  // Whorls of boughs, bottom to top; tips records f (point along the bough), a angle, t height up the tree (0..1), L length, y
+  const rows = low ? 19 : 27;
+  for (let i = 0; i < rows; i++) {
+    const t = (i / (rows - 1)) ** 1.04 * 0.965,
+      radius = radiusAt(t),
+      count = Math.max(5, Math.round((radius * 6.283) / (low ? 1.05 : 0.82))),
+      offset = i * 2.4;
+    for (let k = 0; k < count; k++) {
+      const boughLength = radius * (i % 2 ? 0.9 : 1) * (0.8 + random() * 0.32),
+        angle = offset + ((k + (random() - 0.5) * 0.55) / count) * 6.283,
+        y = BOTTOM_Y + t * (TOP_Y - BOTTOM_Y) + (random() - 0.5) * 0.2;
+      const pointAlong = bough(
+        y,
+        angle,
+        boughLength,
+        mix(0.02, 0.75, t ** 1.4) + (random() - 0.5) * 0.16,
+        mix(0.24, 0.1, t),
+        (random() - 0.5) * 0.5,
+        random() < 0.6 ? 'bough' : 'slim',
+        random() < 0.78,
+      );
+      tips.push({ f: pointAlong, a: angle, t, L: boughLength, y });
+    }
+  }
+  // The top spike
+  for (let k = 0; k < 3; k++) {
+    const angle = k * 1.047;
+    sprig(
+      foliage,
+      'slim',
+      [0, height - 1.5, 0],
+      [0, height + 0.02, 0],
+      [Math.cos(angle) * 0.3, 0, Math.sin(angle) * 0.3],
+      [Math.sin(angle) * 0.5, 0.5, Math.cos(angle) * 0.5],
+    );
+    bends.push(0, 0, 0.1, 0.1);
+  }
   // candles stand on the boughs; glass and gilt hang from their ends
-  const GLASS = [[.62, .02, .035], [.72, .42, .07], [.05, .2, .09], [.62, .02, .035], [.75, .72, .66], [.07, .12, .32]], gold = [.8, .5, .12]; let q = 0;
-  for (const T of tips) { q = (q + .618034) % 1; if (T.t > .93) continue; if (q < .34) { const [x, y, z] = T.f(.92), Y = y + .03; S.lathe(x, z, [[.012, Y - .05], [.05, Y], [.056, Y + .014], [0, Y + .012]], gold, 8); S.cyl(x, Y + .01, z, .0155, .013, .13, [.86, .8, .66], 7); S.sph(x, Y + .172, z, .011, .032, .011, [5.5, 2.9, .9], 6, 5); flames.push([x, Y + .175, z]); }
-    else if (q < .68) { const [x, y, z] = T.f(.98), R = .055 + r() * .04, c = GLASS[Math.floor(r() * 6)], Y = y - R - .07; S.sph(x, Y, z, R, R * (r() < .25 ? 1.5 : 1), R, c, low ? 9 : 16, low ? 6 : 11); S.cyl(x, Y + R * .92, z, .016, .014, .026, gold, 6); S.bar([x, Y + R, z], [x, y, z], .002, gold, 3); }
-    else if (q < .78) { const [x, y, z] = T.f(.97); S.at(x, y + .02, z, () => { for (const s of [-1, 1]) { S.loft([[0, 0, 0, .012, .004], [s * .06, .035, .01, .03, .005], [s * .1, 0, .012, .02, .004], [s * .05, -.02, .01, .012, .004], [0, 0, .004, .01, .004]], [.55, .02, .04], 6, { sub: 2, right: [0, 0, 1] }); S.quad([s * .01, 0, .01], [s * .03, 0, .01], [s * .07, -.16, .03], [s * .035, -.17, .03], [.5, .02, .035]); } }, T.a); } }
-  const turns = 8, beads = low ? 300 : 640; for (let k = 0; k < beads; k++) { const t = 1 - Math.sqrt(1 - k / beads * .985), a = t * turns * 6.283, R = rad(t) * .99, y = Y0 + t * (TOP - Y0) - R * .13 - Math.abs(Math.sin(a * 3.5)) * .11 * (1 - t * .6); S.sph(Math.sin(a) * R, y, Math.cos(a) * R, .019, .019, .019, k % 6 === 5 ? [.6, .02, .03] : gold, 5, 4); }
-  S.at(0, h + .3, 0, () => { for (let k = 0; k < 16; k++) { const p = i => { const a = i / 16 * 6.283, R = i % 2 ? .13 : i % 4 ? .3 : .46; return [Math.sin(a) * R, Math.cos(a) * R, 0]; }; S.tri(p(k), [0, 0, .085], p(k + 1), [2.5, 1.65, .55]); S.tri(p(k + 1), [0, 0, -.085], p(k), [2.5, 1.65, .55]); } }, .5); S.cyl(0, h - .1, 0, .03, .015, .3, gold, 6);
+  const GLASS = [
+      [0.62, 0.02, 0.035],
+      [0.72, 0.42, 0.07],
+      [0.05, 0.2, 0.09],
+      [0.62, 0.02, 0.035],
+      [0.75, 0.72, 0.66],
+      [0.07, 0.12, 0.32],
+    ],
+    gold = [0.8, 0.5, 0.12];
+  let choice = 0;
+  for (const tip of tips) {
+    choice = (choice + 0.618034) % 1;
+    if (tip.t > 0.93) continue;
+    if (choice < 0.34) {
+      const [x, y, z] = tip.f(0.92),
+        cupY = y + 0.03;
+      decorations.lathe(
+        x,
+        z,
+        [
+          [0.012, cupY - 0.05],
+          [0.05, cupY],
+          [0.056, cupY + 0.014],
+          [0, cupY + 0.012],
+        ],
+        gold,
+        8,
+      );
+      decorations.cyl(x, cupY + 0.01, z, 0.0155, 0.013, 0.13, [0.86, 0.8, 0.66], 7);
+      decorations.sph(x, cupY + 0.172, z, 0.011, 0.032, 0.011, [5.5, 2.9, 0.9], 6, 5);
+      flames.push([x, cupY + 0.175, z]);
+    } else if (choice < 0.68) {
+      const [x, y, z] = tip.f(0.98),
+        radius = 0.055 + random() * 0.04,
+        glass = GLASS[Math.floor(random() * 6)],
+        ballY = y - radius - 0.07;
+      decorations.sph(
+        x,
+        ballY,
+        z,
+        radius,
+        radius * (random() < 0.25 ? 1.5 : 1),
+        radius,
+        glass,
+        low ? 9 : 16,
+        low ? 6 : 11,
+      );
+      decorations.cyl(x, ballY + radius * 0.92, z, 0.016, 0.014, 0.026, gold, 6);
+      decorations.bar([x, ballY + radius, z], [x, y, z], 0.002, gold, 3);
+    } else if (choice < 0.78) {
+      const [x, y, z] = tip.f(0.97);
+      decorations.at(
+        x,
+        y + 0.02,
+        z,
+        () => {
+          for (const side of [-1, 1]) {
+            decorations.loft(
+              [
+                [0, 0, 0, 0.012, 0.004],
+                [side * 0.06, 0.035, 0.01, 0.03, 0.005],
+                [side * 0.1, 0, 0.012, 0.02, 0.004],
+                [side * 0.05, -0.02, 0.01, 0.012, 0.004],
+                [0, 0, 0.004, 0.01, 0.004],
+              ],
+              [0.55, 0.02, 0.04],
+              6,
+              { sub: 2, right: [0, 0, 1] },
+            );
+            decorations.quad(
+              [side * 0.01, 0, 0.01],
+              [side * 0.03, 0, 0.01],
+              [side * 0.07, -0.16, 0.03],
+              [side * 0.035, -0.17, 0.03],
+              [0.5, 0.02, 0.035],
+            );
+          }
+        },
+        tip.a,
+      );
+    }
+  }
+  // Gilt bead garland
+  const turns = 8,
+    beads = low ? 300 : 640;
+  for (let k = 0; k < beads; k++) {
+    const t = 1 - Math.sqrt(1 - (k / beads) * 0.985),
+      angle = t * turns * 6.283,
+      radius = radiusAt(t) * 0.99,
+      y =
+        BOTTOM_Y +
+        t * (TOP_Y - BOTTOM_Y) -
+        radius * 0.13 -
+        Math.abs(Math.sin(angle * 3.5)) * 0.11 * (1 - t * 0.6);
+    decorations.sph(
+      Math.sin(angle) * radius,
+      y,
+      Math.cos(angle) * radius,
+      0.019,
+      0.019,
+      0.019,
+      k % 6 === 5 ? [0.6, 0.02, 0.03] : gold,
+      5,
+      4,
+    );
+  }
+  // Star
+  decorations.at(
+    0,
+    height + 0.3,
+    0,
+    () => {
+      for (let k = 0; k < 16; k++) {
+        const starPoint = (i) => {
+          const angle = (i / 16) * 6.283,
+            radius = i % 2 ? 0.13 : i % 4 ? 0.3 : 0.46;
+          return [Math.sin(angle) * radius, Math.cos(angle) * radius, 0];
+        };
+        decorations.tri(starPoint(k), [0, 0, 0.085], starPoint(k + 1), [2.5, 1.65, 0.55]);
+        decorations.tri(starPoint(k + 1), [0, 0, -0.085], starPoint(k), [2.5, 1.65, 0.55]);
+      }
+    },
+    0.5,
+  );
+  decorations.cyl(0, height - 0.1, 0, 0.03, 0.015, 0.3, gold, 6);
   // each flame lights the needles round it
-  const n = b.p.length / 3, extra = new Float32Array(n * 2), P = b.p; for (let i = 0; i < n; i++) { let w = 0; for (const f of flames) { const y = P[i * 3 + 1] - f[1]; if (y > 1.1 || y < -1.1) continue; const x = P[i * 3] - f[0], z = P[i * 3 + 2] - f[2]; w += .035 / (x * x + y * y + z * z + .035); } extra[i * 2] = Math.min(1.1, w); extra[i * 2 + 1] = bend[i]; }
-  const g = b.geometry(); g.setAttribute('extra', new THREE.BufferAttribute(extra, 2)); const green = new THREE.Mesh(g, firMaterial(true)), trim = new THREE.Mesh(S.geometry(true), shiny); green.castShadow = !low; green.receiveShadow = !low; return { green, trim, flames };
+  const count = foliage.p.length / 3,
+    extra = new Float32Array(count * 2),
+    positions = foliage.p;
+  for (let i = 0; i < count; i++) {
+    let warmth = 0;
+    for (const flame of flames) {
+      const dy = positions[i * 3 + 1] - flame[1];
+      if (dy > 1.1 || dy < -1.1) continue;
+      const dx = positions[i * 3] - flame[0],
+        dz = positions[i * 3 + 2] - flame[2];
+      warmth += 0.035 / (dx * dx + dy * dy + dz * dz + 0.035);
+    }
+    extra[i * 2] = Math.min(1.1, warmth);
+    extra[i * 2 + 1] = bends[i];
+  }
+  const geometry = foliage.geometry();
+  geometry.setAttribute('extra', new THREE.BufferAttribute(extra, 2));
+  const green = new THREE.Mesh(geometry, firMaterial(true)),
+    trim = new THREE.Mesh(decorations.geometry(true), shiny);
+  green.castShadow = !low;
+  green.receiveShadow = !low;
+  return { green, trim, flames };
 }

@@ -1,0 +1,8 @@
+node_modules
+dist
+cast
+tex
+voices
+carols
+package-lock.json
+*.md

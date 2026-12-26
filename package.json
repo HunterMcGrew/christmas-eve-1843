@@ -1,1 +1,15 @@
-{"type":"module"}
+{
+  "name": "christmas-eve-1843",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "esbuild --servedir=. --serve=127.0.0.1:8799",
+    "build": "node build.mjs",
+    "preview": "esbuild --servedir=dist --serve=127.0.0.1:8798",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "prettier": "3.10.3"
+  }
+}

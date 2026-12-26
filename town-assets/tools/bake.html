@@ -1,26 +1,226 @@
-<!doctype html><base href="/christmas-eve-1843/"><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js","three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js","three/tsl":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
-<body style="background:#334;color:#fff"><script type="module">
-import * as THREE from 'three';import {buildTown} from '/christmas-eve-1843/js/town.js';import {U} from '/christmas-eve-1843/js/geo.js';
-const V=1320,C=.25,Y0=-1,VY=168,SPAN=330,log=t=>{document.title=t;document.body.append(t,document.createElement('br'))},T0=performance.now();
-try{
-const scene=new THREE.Scene();const town=await buildTown(scene,{low:false,renderer:null},async()=>{});scene.updateMatrixWorld(true);log('built '+(performance.now()-T0|0));
-const occ=new Uint8Array(V*V*VY/8),hm=new Uint8Array(V*V);let tris=0;const a=new THREE.Vector3,b=new THREE.Vector3,c=new THREE.Vector3,used=[];
-scene.traverse(o=>{if(!o.isMesh||o.isInstancedMesh||o.geometry.isInstancedBufferGeometry||o.material.transparent||o.material.side===THREE.BackSide||o.material===town.water)return;const g=o.geometry,p=g.attributes.position,ix=g.index;g.computeBoundingBox();const bb=g.boundingBox;if(bb.max.x-bb.min.x>700||Math.max(Math.abs(bb.max.x),Math.abs(bb.max.z))>400)return;used.push(ix?ix.count/3:p.count/3);
- for(let i=0,n=ix?ix.count:p.count;i<n;i+=3){const [A,B,D]=[0,1,2].map(q=>ix?ix.array[i+q]:i+q);a.fromBufferAttribute(p,A).applyMatrix4(o.matrixWorld);b.fromBufferAttribute(p,B).applyMatrix4(o.matrixWorld);c.fromBufferAttribute(p,D).applyMatrix4(o.matrixWorld);tris++;
-  const l=Math.max(a.distanceTo(b),a.distanceTo(c),b.distanceTo(c)),n=Math.min(4000,Math.ceil(l/.16));for(let u=0;u<=n;u++)for(let v=0;v<=n-u;v++){const f=u/n||0,h=v/n||0,w=1-f-h,X=Math.floor((a.x*w+b.x*f+c.x*h+SPAN/2)/C),Y=Math.floor((a.y*w+b.y*f+c.y*h-Y0+.02)/C),Z=Math.floor((a.z*w+b.z*f+c.z*h+SPAN/2)/C);if(X<0||Z<0||X>=V||Z>=V||Y<0||Y>=VY)continue;const k=(Y*V+Z)*V+X;occ[k>>3]|=1<<(k&7);if(hm[Z*V+X]<Y+1)hm[Z*V+X]=Y+1}}});
-log(`voxels ${tris} tris in ${used.length} meshes `+(performance.now()-T0|0));
-const M=U.moonDir.value.toArray();
-async function bake(n,h,cell,name){
- const q=cell/C,valid=new Uint8Array(n*n*h),solid=new Uint8Array(n*n*h);
- for(let y=0;y<h;y++)for(let z=0;z<n;z++)for(let x=0;x<n;x++){let s=0;for(let j=0;j<q&&!s;j++)for(let k=0;k<q&&!s;k++)for(let l=0;l<q&&!s;l++){const i=((((y*cell-Y0)/C+j)|0)*V+z*q+k)*V+x*q+l;s=occ[i>>3]>>(i&7)&1}solid[(y*n+z)*n+x]=s&&!(y===0)}
- const st=[];const push=(x,y,z)=>{if(x<0||y<0||z<0||x>=n||y>=h||z>=n)return;const k=(y*n+z)*n+x;if(valid[k]||solid[k])return;valid[k]=1;st.push(k)};for(let z=0;z<n;z+=1)for(let x=0;x<n;x+=1)if(hm[(z*q)*V+x*q]*C+Y0<(h-1)*cell)push(x,h-1,z);
- while(st.length){const k=st.pop(),x=k%n,z=(k/n|0)%n,y=k/(n*n)|0;push(x+1,y,z);push(x-1,y,z);push(x,y+1,z);push(x,y-1,z);push(x,y,z+1);push(x,y,z-1)}
- const W=8,A=new Float32Array(n*n*h),B=new Float32Array(n*n*h);await Promise.all(Array.from({length:W},(_,w)=>new Promise((ok,no)=>{const wk=new Worker('/town-assets/tools/bake-worker.js');wk.onerror=no;wk.onmessage=({data:{A:a,B:b,k0,k1}})=>{for(let y=0;y<h;y++){A.set(a.subarray(y*(k1-k0)*n,(y+1)*(k1-k0)*n),(y*n+k0)*n);B.set(b.subarray(y*(k1-k0)*n,(y+1)*(k1-k0)*n),(y*n+k0)*n)}wk.terminate();ok()};wk.postMessage({occ,hm,valid,n,h,cell,M,k0:n*w/W|0,k1:n*(w+1)/W|0})})));
- log(name+' traced '+(performance.now()-T0|0));
- const ly=Math.floor(.8/cell),ref=[];for(let k=ly*n*n;k<(ly+1)*n*n;k+=7)if(A[k]>0)ref.push(A[k]);ref.sort((a,b)=>a-b);const base=ref[ref.length*.6|0];log('open ground '+base.toFixed(3)+' p5 '+ref[ref.length*.05|0].toFixed(3));
- for(let pass=0;pass<3;pass++){const a=A.slice(),b=B.slice();for(let y=0;y<h;y++)for(let z=1;z<n-1;z++)for(let x=1;x<n-1;x++){const k=(y*n+z)*n+x;if(a[k]>=0)continue;let s=0,m=0,w=0;for(const d of [1,-1,n,-n,n*n,-n*n]){const j=k+d;if(j>=0&&j<a.length&&a[j]>=0){s+=a[j];m+=b[j];w++}}if(w){A[k]=s/w;B[k]=m/w}}}
- const cv=new OffscreenCanvas(n*8,n*Math.ceil(h*2/8)),g=cv.getContext('2d');for(let t=0;t<h*2;t++){const im=new ImageData(n,n),y=t%h;for(let k=0;k<n*n;k++){const s=A[y*n*n+k],v=t<h?(s<0?.6:Math.min(1,s/base)**1.25):B[y*n*n+k];im.data[k*4]=im.data[k*4+1]=im.data[k*4+2]=v*255;im.data[k*4+3]=255}g.putImageData(im,(t%8)*n,(t>>3)*n)}
- const bl=await cv.convertToBlob({type:'image/webp',quality:.42});await fetch('/'+name+'.webp',{method:'PUT',body:bl});log(name+' '+(bl.size/1e3|0)+'k '+(performance.now()-T0|0));const i=new Image();const pv=new OffscreenCanvas(n*2,n);pv.getContext('2d').drawImage(cv,n*(ly%8),0,n,n,0,0,n,n);pv.getContext('2d').drawImage(cv,n*((h+ly)%8),n*((h+ly)>>3),n,n,n,0,n,n);i.src=URL.createObjectURL(await pv.convertToBlob());i.width=960;document.body.append(i)}
-await bake(330,16,1,'shade-s');await bake(660,32,.5,'shade');log('done');
-}catch(e){log('ERR '+e.stack)}
+<!doctype html><base href="/christmas-eve-1843/" />
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
 </script>
+<body style="background: #334; color: #fff">
+  <script type="module">
+    import * as THREE from 'three';
+    import { buildTown } from '/christmas-eve-1843/js/town.js';
+    import { U } from '/christmas-eve-1843/js/geo.js';
+    const V = 1320,
+      C = 0.25,
+      Y0 = -1,
+      VY = 168,
+      SPAN = 330,
+      log = (t) => {
+        document.title = t;
+        document.body.append(t, document.createElement('br'));
+      },
+      T0 = performance.now();
+    try {
+      const scene = new THREE.Scene();
+      const town = await buildTown(scene, { low: false, renderer: null }, async () => {});
+      scene.updateMatrixWorld(true);
+      log('built ' + ((performance.now() - T0) | 0));
+      const occ = new Uint8Array((V * V * VY) / 8),
+        hm = new Uint8Array(V * V);
+      let tris = 0;
+      const a = new THREE.Vector3(),
+        b = new THREE.Vector3(),
+        c = new THREE.Vector3(),
+        used = [];
+      scene.traverse((o) => {
+        if (
+          !o.isMesh ||
+          o.isInstancedMesh ||
+          o.geometry.isInstancedBufferGeometry ||
+          o.material.transparent ||
+          o.material.side === THREE.BackSide ||
+          o.material === town.water
+        )
+          return;
+        const g = o.geometry,
+          p = g.attributes.position,
+          ix = g.index;
+        g.computeBoundingBox();
+        const bb = g.boundingBox;
+        if (bb.max.x - bb.min.x > 700 || Math.max(Math.abs(bb.max.x), Math.abs(bb.max.z)) > 400)
+          return;
+        used.push(ix ? ix.count / 3 : p.count / 3);
+        for (let i = 0, n = ix ? ix.count : p.count; i < n; i += 3) {
+          const [A, B, D] = [0, 1, 2].map((q) => (ix ? ix.array[i + q] : i + q));
+          a.fromBufferAttribute(p, A).applyMatrix4(o.matrixWorld);
+          b.fromBufferAttribute(p, B).applyMatrix4(o.matrixWorld);
+          c.fromBufferAttribute(p, D).applyMatrix4(o.matrixWorld);
+          tris++;
+          const l = Math.max(a.distanceTo(b), a.distanceTo(c), b.distanceTo(c)),
+            n = Math.min(4000, Math.ceil(l / 0.16));
+          for (let u = 0; u <= n; u++)
+            for (let v = 0; v <= n - u; v++) {
+              const f = u / n || 0,
+                h = v / n || 0,
+                w = 1 - f - h,
+                X = Math.floor((a.x * w + b.x * f + c.x * h + SPAN / 2) / C),
+                Y = Math.floor((a.y * w + b.y * f + c.y * h - Y0 + 0.02) / C),
+                Z = Math.floor((a.z * w + b.z * f + c.z * h + SPAN / 2) / C);
+              if (X < 0 || Z < 0 || X >= V || Z >= V || Y < 0 || Y >= VY) continue;
+              const k = (Y * V + Z) * V + X;
+              occ[k >> 3] |= 1 << (k & 7);
+              if (hm[Z * V + X] < Y + 1) hm[Z * V + X] = Y + 1;
+            }
+        }
+      });
+      log(`voxels ${tris} tris in ${used.length} meshes ` + ((performance.now() - T0) | 0));
+      const M = U.moonDir.value.toArray();
+      async function bake(n, h, cell, name) {
+        const q = cell / C,
+          valid = new Uint8Array(n * n * h),
+          solid = new Uint8Array(n * n * h);
+        for (let y = 0; y < h; y++)
+          for (let z = 0; z < n; z++)
+            for (let x = 0; x < n; x++) {
+              let s = 0;
+              for (let j = 0; j < q && !s; j++)
+                for (let k = 0; k < q && !s; k++)
+                  for (let l = 0; l < q && !s; l++) {
+                    const i = ((((y * cell - Y0) / C + j) | 0) * V + z * q + k) * V + x * q + l;
+                    s = (occ[i >> 3] >> (i & 7)) & 1;
+                  }
+              solid[(y * n + z) * n + x] = s && !(y === 0);
+            }
+        const st = [];
+        const push = (x, y, z) => {
+          if (x < 0 || y < 0 || z < 0 || x >= n || y >= h || z >= n) return;
+          const k = (y * n + z) * n + x;
+          if (valid[k] || solid[k]) return;
+          valid[k] = 1;
+          st.push(k);
+        };
+        for (let z = 0; z < n; z += 1)
+          for (let x = 0; x < n; x += 1)
+            if (hm[z * q * V + x * q] * C + Y0 < (h - 1) * cell) push(x, h - 1, z);
+        while (st.length) {
+          const k = st.pop(),
+            x = k % n,
+            z = ((k / n) | 0) % n,
+            y = (k / (n * n)) | 0;
+          push(x + 1, y, z);
+          push(x - 1, y, z);
+          push(x, y + 1, z);
+          push(x, y - 1, z);
+          push(x, y, z + 1);
+          push(x, y, z - 1);
+        }
+        const W = 8,
+          A = new Float32Array(n * n * h),
+          B = new Float32Array(n * n * h);
+        await Promise.all(
+          Array.from(
+            { length: W },
+            (_, w) =>
+              new Promise((ok, no) => {
+                const wk = new Worker('/town-assets/tools/bake-worker.js');
+                wk.onerror = no;
+                wk.onmessage = ({ data: { A: a, B: b, k0, k1 } }) => {
+                  for (let y = 0; y < h; y++) {
+                    A.set(a.subarray(y * (k1 - k0) * n, (y + 1) * (k1 - k0) * n), (y * n + k0) * n);
+                    B.set(b.subarray(y * (k1 - k0) * n, (y + 1) * (k1 - k0) * n), (y * n + k0) * n);
+                  }
+                  wk.terminate();
+                  ok();
+                };
+                wk.postMessage({
+                  occ,
+                  hm,
+                  valid,
+                  n,
+                  h,
+                  cell,
+                  M,
+                  k0: ((n * w) / W) | 0,
+                  k1: ((n * (w + 1)) / W) | 0,
+                });
+              }),
+          ),
+        );
+        log(name + ' traced ' + ((performance.now() - T0) | 0));
+        const ly = Math.floor(0.8 / cell),
+          ref = [];
+        for (let k = ly * n * n; k < (ly + 1) * n * n; k += 7) if (A[k] > 0) ref.push(A[k]);
+        ref.sort((a, b) => a - b);
+        const base = ref[(ref.length * 0.6) | 0];
+        log('open ground ' + base.toFixed(3) + ' p5 ' + ref[(ref.length * 0.05) | 0].toFixed(3));
+        for (let pass = 0; pass < 3; pass++) {
+          const a = A.slice(),
+            b = B.slice();
+          for (let y = 0; y < h; y++)
+            for (let z = 1; z < n - 1; z++)
+              for (let x = 1; x < n - 1; x++) {
+                const k = (y * n + z) * n + x;
+                if (a[k] >= 0) continue;
+                let s = 0,
+                  m = 0,
+                  w = 0;
+                for (const d of [1, -1, n, -n, n * n, -n * n]) {
+                  const j = k + d;
+                  if (j >= 0 && j < a.length && a[j] >= 0) {
+                    s += a[j];
+                    m += b[j];
+                    w++;
+                  }
+                }
+                if (w) {
+                  A[k] = s / w;
+                  B[k] = m / w;
+                }
+              }
+        }
+        const cv = new OffscreenCanvas(n * 8, n * Math.ceil((h * 2) / 8)),
+          g = cv.getContext('2d');
+        for (let t = 0; t < h * 2; t++) {
+          const im = new ImageData(n, n),
+            y = t % h;
+          for (let k = 0; k < n * n; k++) {
+            const s = A[y * n * n + k],
+              v = t < h ? (s < 0 ? 0.6 : Math.min(1, s / base) ** 1.25) : B[y * n * n + k];
+            im.data[k * 4] = im.data[k * 4 + 1] = im.data[k * 4 + 2] = v * 255;
+            im.data[k * 4 + 3] = 255;
+          }
+          g.putImageData(im, (t % 8) * n, (t >> 3) * n);
+        }
+        const bl = await cv.convertToBlob({ type: 'image/webp', quality: 0.42 });
+        await fetch('/' + name + '.webp', { method: 'PUT', body: bl });
+        log(name + ' ' + ((bl.size / 1e3) | 0) + 'k ' + ((performance.now() - T0) | 0));
+        const i = new Image();
+        const pv = new OffscreenCanvas(n * 2, n);
+        pv.getContext('2d').drawImage(cv, n * (ly % 8), 0, n, n, 0, 0, n, n);
+        pv.getContext('2d').drawImage(
+          cv,
+          n * ((h + ly) % 8),
+          n * ((h + ly) >> 3),
+          n,
+          n,
+          n,
+          0,
+          n,
+          n,
+        );
+        i.src = URL.createObjectURL(await pv.convertToBlob());
+        i.width = 960;
+        document.body.append(i);
+      }
+      await bake(330, 16, 1, 'shade-s');
+      await bake(660, 32, 0.5, 'shade');
+      log('done');
+    } catch (e) {
+      log('ERR ' + e.stack);
+    }
+  </script>
+</body>

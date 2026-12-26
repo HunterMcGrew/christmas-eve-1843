@@ -2,6 +2,8 @@
 
 Read this before changing anything. These are Hunter's standing rules. If a change breaks one, stop and ask. When a rule changes, edit it here and put the old wording under "Replaced". This file is for us and is never published.
 
+Edit the readable code in `js/`, use full names, and run `npm run format`. `npm run build` makes `dist/`, which is what gets published.
+
 ## The night
 
 - It is **night**, well after sunset. No sunset colour anywhere, in the sky, the fog or the reflections.
